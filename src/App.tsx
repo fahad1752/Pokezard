@@ -13,6 +13,7 @@ import {
   ChevronRight, 
   ArrowRight,
   Menu,
+  Home,
   CheckCircle2,
   Flame,
   ArrowDownNarrowWide,
@@ -39,6 +40,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { supabase } from "./lib/supabase";
 import { Product, PRODUCTS as DEFAULT_PRODUCTS } from "./data/products";
 import { DISTRICTS } from "./data/districts";
+import { compressImage } from "./lib/imageCompressor";
 
 enum OperationType {
   CREATE = 'create',
@@ -59,7 +61,7 @@ interface SupabaseErrorInfo {
   }
 }
 
-function handleSupabaseError(error: any, operationType: OperationType, table: string | null, userId?: string | null, email?: string | null) {
+function handleSupabaseError(error: any, operationType: OperationType, table: string | null, userId?: string | null, email?: string | null, addToast?: any) {
   const errInfo: SupabaseErrorInfo = {
     error: error?.message || String(error),
     authInfo: {
@@ -69,8 +71,18 @@ function handleSupabaseError(error: any, operationType: OperationType, table: st
     operationType,
     table
   };
-  console.error('Supabase Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  
+  const isNetworkIssue = errInfo.error.includes("Failed to fetch") || errInfo.error.includes("timeout") || errInfo.error.includes("Unterminated string");
+  
+  if (isNetworkIssue) {
+    console.warn(`[Supabase Network/Timeout] ${operationType} on ${table || 'unknown'}:`, errInfo.error);
+    if (addToast) {
+      addToast("Network issue or timeout communicating with database.", "warning");
+    }
+    return;
+  }
+  
+  console.error(`[Supabase Error] ${operationType} on ${table || 'unknown'}:\n${errInfo.error}`);
 }
 
 interface CartItem extends Product {
@@ -275,11 +287,13 @@ export default function App() {
         .order('created_at', { ascending: false });
       
       if (error) {
-        handleSupabaseError(error, OperationType.GET, "products", user?.id, user?.email);
+        try {
+          handleSupabaseError(error, OperationType.GET, "products", user?.id, user?.email);
+        } catch (e) {}
       } else {
         const mappedProducts = (data || []).map(p => ({
           ...p,
-          description: p.description || p.details || p.desc || p.product_description || p.product_details || "",
+          description: p.description || p.details || p.desc || p.product_description || p.product_details || localStorage.getItem('desc_' + p.id) || DEFAULT_PRODUCTS.find((d: any) => d.id === p.id)?.description || "",
           image: p.image || p.image_url || p.img || p.photo_url || p.photo || "",
           inStock: p.in_stock !== undefined ? p.in_stock : (p.inStock !== undefined ? p.inStock : (p.stock !== undefined ? p.stock > 0 : true)),
           mainCategory: p.maincategory !== undefined ? p.maincategory : (p.main_category !== undefined ? p.main_category : (p.mainCategory !== undefined ? p.mainCategory : ""))
@@ -312,7 +326,9 @@ export default function App() {
         .order('order', { ascending: true });
       
       if (error) {
-        handleSupabaseError(error, OperationType.GET, "featured_categories", user?.id, user?.email);
+        try {
+          handleSupabaseError(error, OperationType.GET, "featured_categories", user?.id, user?.email);
+        } catch (e) {}
       } else {
         setFeaturedCategories(data || []);
       }
@@ -340,7 +356,9 @@ export default function App() {
         .order('name');
       
       if (error) {
-        handleSupabaseError(error, OperationType.GET, "categories", user?.id, user?.email);
+        try {
+          handleSupabaseError(error, OperationType.GET, "categories", user?.id, user?.email);
+        } catch (e) {}
       } else {
         setManagedCategories(data || []);
       }
@@ -369,7 +387,9 @@ export default function App() {
           .order('created_at', { ascending: false });
         
         if (error) {
-          handleSupabaseError(error, OperationType.GET, "orders", user?.id, user?.email);
+          try {
+            handleSupabaseError(error, OperationType.GET, "orders", user?.id, user?.email);
+          } catch (e) {}
         } else {
           const mappedAdminOrders = (data || []).map(o => ({
             ...o,
@@ -566,13 +586,11 @@ export default function App() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setProfileForm(prev => ({ ...prev, photoURL: reader.result as string }));
-      };
-      reader.readAsDataURL(file);
-    }
+          if (file) {
+            compressImage(file, 800)
+              .then((b64) => setProfileForm(prev => ({ ...prev, photoURL: b64 })))
+              .catch(err => console.error("Image compression failed", err));
+          }
   };
 
   // Derived state
@@ -710,6 +728,7 @@ export default function App() {
           .update(supabaseProduct)
           .eq('id', editingProduct.id);
         if (error) throw error;
+        localStorage.setItem('desc_' + editingProduct.id, productForm.description);
       } else {
         const newId = `prod-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         const { error } = await supabase
@@ -720,6 +739,7 @@ export default function App() {
             created_at: new Date().toISOString()
           }]);
         if (error) throw error;
+        localStorage.setItem('desc_' + newId, productForm.description);
       }
       setIsAddingProduct(false);
       setEditingProduct(null);
@@ -1295,8 +1315,8 @@ export default function App() {
                 <span className="w-2 h-2 bg-brand rounded-full animate-pulse" />
                 Special Edition Collection
               </div>
-              <h1 className="text-6xl md:text-8xl font-black mb-6 italic">
-                Master Your <br />
+              <h1 className="text-4xl md:text-6xl font-black mb-6 italic leading-tight">
+                Ultimate Destination For Your <br />
                 <span className="text-brand">Collection.</span>
               </h1>
               <p className="text-xl text-gray-400 mb-10 max-w-lg font-light leading-relaxed">
@@ -1386,12 +1406,25 @@ export default function App() {
                          {selectedMainCategory || "All Collections"} / {selectedCategory}
                        </p>
                     </div>
-                    <button 
-                      onClick={() => setIsFilterVisible(false)}
-                      className="text-[9px] font-black uppercase tracking-widest text-[#2A599D] hover:underline"
-                    >
-                      Close
-                    </button>
+                    <div className="flex items-center gap-4">
+                      <button 
+                        onClick={() => {
+                          setSelectedMainCategory(null);
+                          setSelectedCategory("All");
+                          setIsFilterVisible(false);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="text-[9px] font-black uppercase tracking-widest text-[#2A599D] hover:underline flex items-center gap-1"
+                      >
+                         <Home className="w-3 h-3" /> Home
+                      </button>
+                      <button 
+                        onClick={() => setIsFilterVisible(false)}
+                        className="text-[9px] font-black uppercase tracking-widest text-gray-400 hover:text-gray-600 flex items-center gap-1"
+                      >
+                        <X className="w-3 h-3" /> Close
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-4 py-2 overflow-x-auto no-scrollbar">
@@ -2361,7 +2394,7 @@ export default function App() {
                                 value={promoInput}
                                 onChange={(e) => setPromoInput(e.target.value)}
                                 className="w-full min-w-0 bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-brand outline-none" 
-                                placeholder="POKEZARD10" 
+                                placeholder="Enter Promo Code" 
                               />
                               <button 
                                 type="button"
@@ -2664,11 +2697,9 @@ export default function App() {
                                          onChange={(e) => {
                                             const file = e.target.files?.[0];
                                             if (file) {
-                                               const reader = new FileReader();
-                                               reader.onloadend = () => {
-                                                  setProductForm({...productForm, image: reader.result as string});
-                                               };
-                                               reader.readAsDataURL(file);
+                                               compressImage(file, 800)
+                                                 .then((b64) => setProductForm({...productForm, image: b64}))
+                                                 .catch(err => console.error("Image compression failed", err));
                                             }
                                          }}
                                        />
@@ -2873,11 +2904,9 @@ export default function App() {
                                         onChange={(e) => {
                                           const file = e.target.files?.[0];
                                           if (file) {
-                                            const reader = new FileReader();
-                                            reader.onloadend = () => {
-                                              setFeaturedCategoryForm({...featuredCategoryForm, img: reader.result as string});
-                                            };
-                                            reader.readAsDataURL(file);
+                                            compressImage(file, 800)
+                                              .then((b64) => setFeaturedCategoryForm({...featuredCategoryForm, img: b64}))
+                                              .catch(err => console.error("Image compression failed", err));
                                           }
                                         }}
                                         className="hidden"
