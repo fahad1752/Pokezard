@@ -8,4 +8,21 @@ if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('Missing Supabase environment variables');
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+let cleanUrl = supabaseUrl.trim();
+try {
+  const urlObj = new URL(cleanUrl);
+  cleanUrl = urlObj.origin;
+} catch (e) {
+  cleanUrl = cleanUrl.replace(/\/rest\/v1\/?$/, '');
+}
+
+export const supabase = createClient(cleanUrl, supabaseAnonKey.trim(), {
+  global: {
+    fetch: (...args: Parameters<typeof fetch>) => {
+      return fetch(...args).catch(err => {
+        console.warn('Supabase fetch failed. This may be caused by an AdBlocker (like uBlock Origin or Brave Shields) blocking the .supabase.co domain, or a network disconnection.', err);
+        throw err;
+      });
+    }
+  }
+});

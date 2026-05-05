@@ -281,8 +281,8 @@ export default function App() {
           ...p,
           description: p.description || p.details || p.desc || p.product_description || p.product_details || "",
           image: p.image || p.image_url || p.img || p.photo_url || p.photo || "",
-          inStock: p.in_stock !== undefined ? p.in_stock : (p.inStock !== undefined ? p.inStock : true),
-          mainCategory: p.main_category !== undefined ? p.main_category : (p.mainCategory !== undefined ? p.mainCategory : "")
+          inStock: p.in_stock !== undefined ? p.in_stock : (p.inStock !== undefined ? p.inStock : (p.stock !== undefined ? p.stock > 0 : true)),
+          mainCategory: p.maincategory !== undefined ? p.maincategory : (p.main_category !== undefined ? p.main_category : (p.mainCategory !== undefined ? p.mainCategory : ""))
         }));
         setProducts(mappedProducts);
       }
@@ -371,7 +371,18 @@ export default function App() {
         if (error) {
           handleSupabaseError(error, OperationType.GET, "orders", user?.id, user?.email);
         } else {
-          setAdminOrders(data || []);
+          const mappedAdminOrders = (data || []).map(o => ({
+            ...o,
+            items: o.cart || o.items || [],
+            date: o.created_at ? new Date(o.created_at).toLocaleDateString() : o.date || 'Unknown',
+            customer: o.customer || {
+              fullName: o.customerName || 'Unknown',
+              phone: o.phone || 'N/A',
+              address: o.address || 'N/A',
+              district: o.district || 'N/A',
+            }
+          }));
+          setAdminOrders(mappedAdminOrders);
         }
       };
 
@@ -400,7 +411,18 @@ export default function App() {
           .order('created_at', { ascending: false });
         
         if (!error) {
-          setUserOrders(data || []);
+          const mappedUserOrders = (data || []).map(o => ({
+            ...o,
+            items: o.cart || o.items || [],
+            date: o.created_at ? new Date(o.created_at).toLocaleDateString() : o.date || 'Unknown',
+            customer: o.customer || {
+              fullName: o.customerName || 'Unknown',
+              phone: o.phone || 'N/A',
+              address: o.address || 'N/A',
+              district: o.district || 'N/A',
+            }
+          }));
+          setUserOrders(mappedUserOrders);
         }
       };
 
@@ -525,8 +547,8 @@ export default function App() {
         .from('users')
         .upsert({
           id: user.id,
-          display_name: profileForm.displayName,
-          photo_url: profileForm.photoURL,
+          displayName: profileForm.displayName,
+          photoURL: profileForm.photoURL,
           phone: profileForm.phone,
           address: profileForm.address,
           bio: profileForm.bio,
@@ -641,12 +663,9 @@ export default function App() {
           .upsert({ 
             id: prod.id,
             name: prod.name,
-        price: prod.price,
-        category: prod.category,
-        main_category: "Featured",
-        details: prod.description,
-        image_url: prod.image,
-        in_stock: prod.inStock,
+            price: prod.price,
+            category: prod.category,
+            img: prod.image,
             stock: prod.stock,
             updated_at: new Date().toISOString() 
           });
@@ -677,12 +696,11 @@ export default function App() {
       const supabaseProduct = {
         name: productForm.name,
         price: productForm.price,
-        main_category: productForm.mainCategory,
         category: productForm.category,
-        details: productForm.description,
-        image_url: productForm.image,
-        in_stock: productForm.inStock,
+        maincategory: productForm.mainCategory,
+        img: productForm.image,
         stock: productForm.stock,
+        inStock: productForm.inStock,
         updated_at: new Date().toISOString()
       };
 
@@ -716,17 +734,16 @@ export default function App() {
 
   const handleDeleteProduct = async (id: string | number) => {
     if (!isAdmin) return;
-    if (confirm("Are you sure?")) {
-      try {
-        const { error } = await supabase
-          .from('products')
-          .delete()
-          .eq('id', String(id));
-        if (error) throw error;
-      } catch (error: any) {
-        addToast(`Delete failed: ${error?.message || (typeof error === 'object' ? JSON.stringify(error) : String(error))}`, 'error');
-        handleSupabaseError(error, OperationType.DELETE, `products/${id}`, user?.id, user?.email);
-      }
+    try {
+      const { error } = await supabase
+        .from('products')
+        .delete()
+        .eq('id', String(id));
+      if (error) throw error;
+      addToast("Product deleted successfully.", "success");
+    } catch (error: any) {
+      addToast(`Delete failed: ${error?.message || (typeof error === 'object' ? JSON.stringify(error) : String(error))}`, 'error');
+      handleSupabaseError(error, OperationType.DELETE, `products/${id}`, user?.id, user?.email);
     }
   };
 
@@ -813,18 +830,16 @@ export default function App() {
       return;
     }
     
-    if (window.confirm(`Permanently delete category "${name}"? This will remove it from the sub-category list.`)) {
-      try {
-        const { error } = await supabase
-          .from('categories')
-          .delete()
-          .eq('id', id);
-        if (error) throw error;
-        addToast(`Category "${name}" deleted.`, "success");
-      } catch (error: any) {
-        addToast(`Delete failed: ${error.message}`, "error");
-        handleSupabaseError(error, OperationType.DELETE, `categories/${id}`, user?.id, user?.email);
-      }
+    try {
+      const { error } = await supabase
+        .from('categories')
+        .delete()
+        .eq('id', id);
+      if (error) throw error;
+      addToast(`Category "${name}" deleted.`, "success");
+    } catch (error: any) {
+      addToast(`Delete failed: ${error.message}`, "error");
+      handleSupabaseError(error, OperationType.DELETE, `categories/${id}`, user?.id, user?.email);
     }
   };
 
@@ -835,17 +850,20 @@ export default function App() {
       return;
     }
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('featured_categories')
         .insert([{
           ...featuredCategoryForm,
           order: featuredCategories.length + 1,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
-        }]);
+        }])
+        .select('*')
+        .single();
       if (error) throw error;
 
       addToast("New Banner created successfully!", "success");
+      setFeaturedCategories(prev => [...prev, data]);
       setEditingFeaturedCategory(null);
       setFeaturedCategoryForm({ name: "", img: "", count: "" });
     } catch (error) {
@@ -859,18 +877,17 @@ export default function App() {
       addToast("Unauthorized", "error");
       return;
     }
-    if (window.confirm(`Delete banner "${name}"? This will remove it from the homepage.`)) {
-      try {
-        const { error } = await supabase
-          .from('featured_categories')
-          .delete()
-          .eq('id', id);
-        if (error) throw error;
-        addToast("Banner removed.", "success");
-      } catch (error) {
-        addToast("Failed to delete banner.", "error");
-        handleSupabaseError(error, OperationType.DELETE, "featured_categories", user?.id, user?.email);
-      }
+    try {
+      const { error } = await supabase
+        .from('featured_categories')
+        .delete()
+        .eq('id', id);
+      if (error) throw error;
+      addToast("Banner removed.", "success");
+      setFeaturedCategories(prev => prev.filter(c => c.id !== id));
+    } catch (error) {
+      addToast("Failed to delete banner.", "error");
+      handleSupabaseError(error, OperationType.DELETE, "featured_categories", user?.id, user?.email);
     }
   };
 
@@ -878,15 +895,19 @@ export default function App() {
     e.preventDefault();
     if (!isAdmin || !editingFeaturedCategory) return;
     try {
-      const { error } = await supabase
+      const updatedData = {
+        ...featuredCategoryForm,
+        updated_at: new Date().toISOString()
+      };
+      const { data, error } = await supabase
         .from('featured_categories')
-        .update({
-          ...featuredCategoryForm,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', editingFeaturedCategory.id);
+        .update(updatedData)
+        .eq('id', editingFeaturedCategory.id)
+        .select('*')
+        .single();
       if (error) throw error;
 
+      setFeaturedCategories(prev => prev.map(c => c.id === editingFeaturedCategory.id ? data : c));
       addToast(`Banner "${featuredCategoryForm.name}" updated!`, "success");
       setEditingFeaturedCategory(null);
       setFeaturedCategoryForm({ name: "", img: "", count: "" });
@@ -975,15 +996,17 @@ export default function App() {
     const newId = `#PX-${Math.floor(100000 + Math.random() * 900000)}`;
     const newOrder = {
       id: newId,
-      items: cart.map(item => ({
+      cart: cart.map(item => ({
         id: item.id,
         name: item.name,
         price: item.price,
         quantity: item.quantity,
         image: item.image
       })),
-      customer: { ...checkoutDetails, district: selectedDistrict },
-      date: new Date().toLocaleDateString(),
+      customerName: checkoutDetails.fullName,
+      phone: checkoutDetails.phone,
+      address: checkoutDetails.address,
+      district: selectedDistrict,
       total: totalWithShipping,
       status: 'Placed',
       paymentMethod,
@@ -1021,15 +1044,25 @@ export default function App() {
           await supabase
             .from('products')
             .update({
-              stock: newStock,
-              in_stock: newStock > 0
+              stock: newStock
             })
             .eq('id', item.id);
         }
       }
       
       // Update local state for immediate feedback
-      setOrders(prev => [newOrder, ...prev]);
+      const mappedNewOrder = {
+        ...newOrder,
+        items: newOrder.cart,
+        date: new Date().toLocaleDateString(),
+        customer: {
+          fullName: newOrder.customerName,
+          phone: newOrder.phone,
+          address: newOrder.address,
+          district: newOrder.district,
+        }
+      };
+      setOrders(prev => [mappedNewOrder, ...prev]);
       setLastOrderId(newId);
       setIsOrderPlaced(true);
       setCart([]);
@@ -1053,28 +1086,30 @@ export default function App() {
       let steps = currentOrder.steps || [];
       const now = new Date().toLocaleDateString();
       
+      const orderDate = currentOrder.created_at ? new Date(currentOrder.created_at).toLocaleDateString() : now;
+      
       if (newStatus === 'Approved') {
         steps = [
-          { name: 'Order Placed', date: currentOrder.date || now, status: 'completed' },
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
           { name: 'Processing', date: now, status: 'completed' },
           { name: 'Shipped', date: 'In Transition', status: 'current' },
           { name: 'Delivered', date: '-', status: 'pending' },
         ];
       } else if (newStatus === 'Cancelled') {
         steps = [
-          { name: 'Order Placed', date: currentOrder.date || now, status: 'completed' },
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
           { name: 'Cancelled', date: now, status: 'failed' }
         ];
       } else if (newStatus === 'Shipped') {
         steps = [
-          { name: 'Order Placed', date: currentOrder.date || now, status: 'completed' },
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
           { name: 'Processing', date: currentOrder.steps?.[1]?.date || now, status: 'completed' },
           { name: 'Shipped', date: now, status: 'completed' },
           { name: 'Delivered', date: 'Out for Delivery', status: 'current' },
         ];
       } else if (newStatus === 'Delivered') {
         steps = [
-          { name: 'Order Placed', date: currentOrder.date || now, status: 'completed' },
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
           { name: 'Processing', date: currentOrder.steps?.[1]?.date || now, status: 'completed' },
           { name: 'Shipped', date: currentOrder.steps?.[2]?.date || now, status: 'completed' },
           { name: 'Delivered', date: now, status: 'completed' },
@@ -1107,7 +1142,7 @@ export default function App() {
       const { error } = await supabase
         .from('products')
         .update({
-          in_stock: !currentStatus,
+          stock: !currentStatus ? 10 : 0,
           updated_at: new Date().toISOString()
         })
         .eq('id', productId);
@@ -2766,175 +2801,11 @@ export default function App() {
                           </div>
                        </div>
 
-                       <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm">
-                          <div className="mb-6 flex items-center justify-between">
-                             <h4 className="text-xs font-black uppercase tracking-widest text-brand">
-                               {editingCategory ? `Editing: ${editingCategory.name}` : "Add New Sub-Category"}
-                             </h4>
-                             {editingCategory && (
+                       <div className="flex items-center justify-between mb-6">
+                             <h3 className="text-xl font-black italic uppercase tracking-tighter text-brand">Featured Banners (Upper Bar)</h3>
+                             {!editingFeaturedCategory && (
                                <button 
                                  onClick={() => {
-                                   setEditingCategory(null);
-                                   setCategoryForm({ name: "", img: "", parentId: "" });
-                                 }}
-                                 className="text-gray-400 hover:text-gray-600 flex items-center gap-1 text-[10px] font-bold"
-                                >
-                                 <X className="w-3 h-3" /> Cancel Edit
-                               </button>
-                             )}
-                          </div>
-                          <form onSubmit={editingCategory ? handleUpdateCategory : handleAddCategory} className="space-y-6">
-                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                               <div className="space-y-2">
-                                 <label className="text-[9px] font-black uppercase tracking-widest text-gray-400">Sub-Category Name</label>
-                                 <input 
-                                    type="text"
-                                    required
-                                    placeholder="e.g. Vintage Holos"
-                                    value={categoryForm.name}
-                                    onChange={e => setCategoryForm({...categoryForm, name: e.target.value})}
-                                    className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold outline-none focus:ring-4 focus:ring-brand/10 focus:border-brand transition-all"
-                                 />
-                               </div>
-                               <div className="space-y-2">
-                                 <label className="text-[9px] font-black uppercase tracking-widest text-gray-400">Main Category (Banner)</label>
-                                 <select 
-                                    required
-                                    value={categoryForm.parentId}
-                                    onChange={e => setCategoryForm({...categoryForm, parentId: e.target.value})}
-                                    className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-6 py-4 text-sm font-bold outline-none focus:ring-4 focus:ring-brand/10 focus:border-brand transition-all"
-                                 >
-                                    <option value="">Select Parent</option>
-                                    {featuredCategories.map(fc => (
-                                      <option key={fc.id} value={fc.id}>{fc.name}</option>
-                                    ))}
-                                 </select>
-                               </div>
-                               <div className="space-y-2">
-                                 <label className="text-[9px] font-black uppercase tracking-widest text-gray-400">Category Image</label>
-                                 <div className="flex gap-4 items-center">
-                                   <div className="w-16 h-16 rounded-xl bg-gray-50 border border-gray-200 overflow-hidden flex-shrink-0">
-                                      {categoryForm.img ? (
-                                        <img src={categoryForm.img} className="w-full h-full object-cover" alt="Preview" />
-                                      ) : (
-                                        <div className="w-full h-full flex items-center justify-center text-gray-300">
-                                          <ImageIcon className="w-6 h-6" />
-                                        </div>
-                                      )}
-                                   </div>
-                                   <div className="flex-1 space-y-2">
-                                      <input 
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(e) => {
-                                          const file = e.target.files?.[0];
-                                          if (file) {
-                                            const reader = new FileReader();
-                                            reader.onloadend = () => {
-                                              setCategoryForm({...categoryForm, img: reader.result as string});
-                                            };
-                                            reader.readAsDataURL(file);
-                                          }
-                                        }}
-                                        className="hidden"
-                                        id="cat-upload"
-                                      />
-                                      <label 
-                                        htmlFor="cat-upload"
-                                        className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg text-[9px] font-black uppercase tracking-widest cursor-pointer hover:bg-gray-50 transition-all shadow-sm"
-                                      >
-                                        <Upload className="w-3 h-3" /> Select Photo
-                                      </label>
-                                      <input 
-                                        className="w-full bg-white border border-gray-200 rounded-xl px-4 py-2 text-[8px] font-bold text-gray-400"
-                                        placeholder="Or paste image URL..."
-                                        value={categoryForm.img}
-                                        onChange={e => setCategoryForm({...categoryForm, img: e.target.value})}
-                                      />
-                                   </div>
-                                 </div>
-                               </div>
-                             </div>
-                             <button 
-                                type="submit"
-                                className="w-full bg-gray-900 text-white py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-xl shadow-gray-200 transition-all hover:bg-brand hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2"
-                             >
-                                {editingCategory ? <><Edit2 className="w-4 h-4" /> Save Changes</> : <><Plus className="w-4 h-4" /> Add Category</>}
-                             </button>
-                          </form>
-                       </div>
-
-                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                          {managedCategories.map(cat => {
-                            const parentBanner = featuredCategories.find(fc => fc.id === cat.parentId);
-                            return (
-                             <motion.div 
-                                key={cat.id}
-                                initial={{ opacity: 0, scale: 0.9 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                className="bg-white rounded-[2rem] border border-gray-100 shadow-sm hover:shadow-xl hover:shadow-gray-200/50 transition-all group relative overflow-hidden flex flex-col"
-                             >
-                                <div className="h-32 bg-gray-50 relative overflow-hidden">
-                                  {cat.img ? (
-                                    <img src={cat.img} className="w-full h-full object-cover" alt={cat.name} />
-                                  ) : (
-                                    <div className="w-full h-full flex items-center justify-center text-gray-100">
-                                      <ImageIcon className="w-12 h-12" />
-                                    </div>
-                                  )}
-                                  <div className="absolute inset-0 bg-black/10 group-hover:bg-black/20 transition-all pointer-events-none" />
-                                  <div className="absolute top-4 right-4 flex gap-2">
-                                    <button 
-                                       type="button"
-                                       onClick={(e) => {
-                                         e.preventDefault();
-                                         e.stopPropagation();
-                                         setEditingCategory(cat);
-                                         setCategoryForm({ name: cat.name, img: cat.img || "", parentId: cat.parentId || "" });
-                                         window.scrollTo({ top: 0, behavior: 'smooth' });
-                                       }}
-                                       className="p-2.5 bg-white text-brand rounded-full hover:bg-brand hover:text-white hover:scale-110 active:scale-95 transition-all shadow-xl z-[100] flex items-center justify-center cursor-pointer"
-                                       title="Edit Category"
-                                    >
-                                       <Edit2 className="w-4 h-4" />
-                                    </button>
-                                    <button 
-                                       type="button"
-                                       onClick={(e) => {
-                                         e.preventDefault();
-                                         e.stopPropagation();
-                                         handleDeleteCategory(cat.id || '', cat.name);
-                                       }}
-                                       className="p-2.5 bg-red-600 text-white rounded-full hover:bg-red-700 hover:scale-110 active:scale-95 transition-all shadow-xl z-[100] flex items-center justify-center cursor-pointer"
-                                       title="Delete Category"
-                                    >
-                                       <Trash2 className="w-4 h-4" />
-                                    </button>
-                                  </div>
-                                </div>
-                                <div className="p-6">
-                                  <span className="text-[10px] font-black uppercase tracking-widest text-brand mb-1">
-                                    {parentBanner ? `Main: ${parentBanner.name}` : <span className="text-gray-300">Uncategorized</span>}
-                                  </span>
-                                  <h4 className="text-sm font-black italic uppercase tracking-tighter text-gray-800">{cat.name}</h4>
-                                </div>
-                             </motion.div>
-                            );
-                          })}
-                          {managedCategories.length === 0 && (
-                            <div className="col-span-full py-24 text-center bg-gray-50 rounded-[3rem] border-2 border-dashed border-gray-200">
-                               <Database className="w-12 h-12 text-gray-200 mx-auto mb-4" />
-                               <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest leading-relaxed"> No manual categories yet. <br/> Your store is using categories from product data. </p>
-                            </div>
-                          )}
-                       </div>
-
-                       <div className="pt-12 border-t border-gray-100">
-                          <div className="flex items-center justify-between mb-6">
-                            <h3 className="text-xl font-black italic uppercase tracking-tighter text-brand">Featured Banners (Upper Bar)</h3>
-                            {!editingFeaturedCategory && (
-                              <button 
-                                onClick={() => {
                                   setEditingFeaturedCategory({ id: 'new', name: '', img: '', count: '' });
                                   setFeaturedCategoryForm({ name: '', img: '', count: '' });
                                 }}
@@ -3092,7 +2963,6 @@ export default function App() {
                               </button>
                             )}
                           </div>
-                       </div>
                     </div>
                   ) : (
                     <div className="space-y-8">
