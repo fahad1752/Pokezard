@@ -1507,13 +1507,32 @@ export default function App() {
 
         {/* --- Product Grid --- */}
         <section id="products" className="py-20 max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex justify-between items-end mb-12">
+          <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-6 mb-12">
             <div>
-              <h2 className="text-3xl font-bold tracking-tight">Featured Collection</h2>
-              <p className="text-gray-500 mt-2">Curated for serious collectors</p>
+              <h2 className="text-3xl font-bold tracking-tight">
+                {selectedMainCategory ? `Filtered: ${selectedMainCategory}` : "Featured Collection"}
+              </h2>
+              <p className="text-gray-500 mt-2">
+                {selectedMainCategory ? `Viewing items in ${selectedMainCategory}.` : "Curated for serious collectors"}
+              </p>
             </div>
-            <div className="text-sm font-medium text-brand hover:underline cursor-pointer flex items-center gap-1">
-              View All <ArrowRight className="w-4 h-4" />
+            <div className="flex items-center gap-4">
+              {(selectedMainCategory || selectedCategory !== 'All') ? (
+                <button 
+                  onClick={() => {
+                    setSelectedMainCategory(null);
+                    setSelectedCategory("All");
+                    setIsFilterVisible(false);
+                  }}
+                  className="bg-[#2A599D] text-white px-6 py-3 rounded-xl text-sm font-black uppercase tracking-widest flex items-center gap-2 hover:bg-brand transition-all"
+                >
+                  <Home className="w-4 h-4" /> Home 
+                </button>
+              ) : (
+                <div className="text-sm font-medium text-brand hover:underline cursor-pointer flex items-center gap-1" onClick={() => { setIsFilterVisible(false); }}>
+                  All Items <ArrowRight className="w-4 h-4" />
+                </div>
+              )}
             </div>
           </div>
 
