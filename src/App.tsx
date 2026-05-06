@@ -170,7 +170,7 @@ export default function App() {
   
   // Admin State
   const [adminTab, setAdminTab] = useState<'inventory' | 'orders' | 'categories'>('inventory');
-  const [adminOrderFilter, setAdminOrderFilter] = useState<'All' | 'Placed' | 'Approved' | 'Shipped' | 'Delivered' | 'Cancelled'>('All');
+  const [adminOrderFilter, setAdminOrderFilter] = useState<string>('All');
   const [user, setUser] = useState<any>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [logoClicks, setLogoClicks] = useState(0);
@@ -1105,34 +1105,74 @@ export default function App() {
 
       let steps = currentOrder.steps || [];
       const now = new Date().toLocaleDateString();
-      
       const orderDate = currentOrder.created_at ? new Date(currentOrder.created_at).toLocaleDateString() : now;
       
-      if (newStatus === 'Approved') {
-        steps = [
+      // A helper to get the existing date for a step to preserve history
+      const getDateFor = (stepName: string) => {
+         const existing = steps.find((s: any) => s.name === stepName);
+         return existing && existing.date !== '-' && existing.date !== 'Pending' && existing.date !== 'In Transition' && existing.date !== 'Out for Delivery' ? existing.date : now;
+      };
+
+      if (newStatus === 'Placed') {
+         steps = [
           { name: 'Order Placed', date: orderDate, status: 'completed' },
-          { name: 'Processing', date: now, status: 'completed' },
+          { name: 'Processing', date: 'Pending', status: 'current' },
+          { name: 'Shipped', date: '-', status: 'pending' },
+          { name: 'Delivered', date: '-', status: 'pending' },
+         ];
+      } else if (newStatus === 'Awaiting Payment Confirmation') {
+         steps = [
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
+          { name: 'Payment Confirmation', date: now, status: 'current' },
+          { name: 'Processing', date: 'Pending', status: 'pending' },
+          { name: 'Shipped', date: '-', status: 'pending' },
+          { name: 'Delivered', date: '-', status: 'pending' },
+         ];
+      } else if (newStatus === 'Processing') {
+         steps = [
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
+          { name: 'Processing', date: now, status: 'current' },
+          { name: 'Shipped', date: 'In Transition', status: 'pending' },
+          { name: 'Delivered', date: '-', status: 'pending' },
+         ];
+      } else if (newStatus === 'Approved') {
+         steps = [
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
+          { name: 'Processing', date: getDateFor('Processing'), status: 'completed' },
+          { name: 'Approved', date: now, status: 'completed' },
           { name: 'Shipped', date: 'In Transition', status: 'current' },
           { name: 'Delivered', date: '-', status: 'pending' },
-        ];
-      } else if (newStatus === 'Cancelled') {
-        steps = [
+         ];
+      } else if (newStatus === 'Partially Shipped') {
+         steps = [
           { name: 'Order Placed', date: orderDate, status: 'completed' },
-          { name: 'Cancelled', date: now, status: 'failed' }
-        ];
+          { name: 'Processing', date: getDateFor('Processing'), status: 'completed' },
+          { name: 'Partially Shipped', date: now, status: 'current' },
+          { name: 'Delivered', date: '-', status: 'pending' },
+         ];
       } else if (newStatus === 'Shipped') {
         steps = [
           { name: 'Order Placed', date: orderDate, status: 'completed' },
-          { name: 'Processing', date: currentOrder.steps?.[1]?.date || now, status: 'completed' },
+          { name: 'Processing', date: getDateFor('Processing'), status: 'completed' },
           { name: 'Shipped', date: now, status: 'completed' },
           { name: 'Delivered', date: 'Out for Delivery', status: 'current' },
         ];
       } else if (newStatus === 'Delivered') {
         steps = [
           { name: 'Order Placed', date: orderDate, status: 'completed' },
-          { name: 'Processing', date: currentOrder.steps?.[1]?.date || now, status: 'completed' },
-          { name: 'Shipped', date: currentOrder.steps?.[2]?.date || now, status: 'completed' },
+          { name: 'Processing', date: getDateFor('Processing'), status: 'completed' },
+          { name: 'Shipped', date: getDateFor('Shipped'), status: 'completed' },
           { name: 'Delivered', date: now, status: 'completed' },
+        ];
+      } else if (newStatus === 'On Hold') {
+         steps = [
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
+          { name: 'On Hold', date: now, status: 'failed' } // styled like failed/paused
+         ];
+      } else if (newStatus === 'Cancelled') {
+        steps = [
+          { name: 'Order Placed', date: orderDate, status: 'completed' },
+          { name: 'Cancelled', date: now, status: 'failed' }
         ];
       }
 
@@ -3020,10 +3060,10 @@ export default function App() {
                              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Total {adminOrders.length} payments received</p>
                           </div>
                           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2 w-full md:w-auto">
-                             {['All', 'Placed', 'Approved', 'Shipped', 'Delivered', 'Cancelled'].map((status) => (
+                             {['All', 'Placed', 'Awaiting Payment Confirmation', 'Processing', 'Approved', 'Partially Shipped', 'Shipped', 'On Hold', 'Delivered', 'Cancelled'].map((status) => (
                                <button
                                  key={status}
-                                 onClick={() => setAdminOrderFilter(status as any)}
+                                 onClick={() => setAdminOrderFilter(status)}
                                  className={`px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all border whitespace-nowrap ${adminOrderFilter === status ? 'bg-brand text-white border-brand shadow-lg shadow-brand/20' : 'bg-white text-gray-400 border-gray-100 hover:border-gray-200'}`}
                                >
                                  {status}
@@ -3052,7 +3092,11 @@ export default function App() {
                                             order.status === 'Delivered' ? 'bg-green-50 text-green-600' : 
                                             order.status === 'Cancelled' ? 'bg-red-50 text-red-500' : 
                                             order.status === 'Approved' ? 'bg-blue-50 text-brand' : 
-                                            'bg-yellow-50 text-orange-500'
+                                            order.status === 'Awaiting Payment Confirmation' ? 'bg-purple-50 text-purple-600' :
+                                            order.status === 'Processing' ? 'bg-indigo-50 text-indigo-600' :
+                                            order.status === 'Partially Shipped' ? 'bg-teal-50 text-teal-600' :
+                                            order.status === 'On Hold' ? 'bg-orange-100 text-orange-600' :
+                                            'bg-yellow-50 text-yellow-600'
                                           }`}>
                                              {order.status}
                                           </span>
@@ -3128,41 +3172,17 @@ export default function App() {
                                            <Package className="w-3 h-3" /> Copy ID
                                         </button>
                                         
-                                        {order.status === 'Placed' && (
-                                          <button 
-                                            onClick={() => handleUpdateOrderStatus(order.id, 'Approved')}
-                                            className="bg-green-600 text-white px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-green-700 transition-colors shadow-lg shadow-green-100"
-                                          >
-                                            Approve Order
-                                          </button>
-                                        )}
-
-                                        {(order.status === 'Approved' || order.status === 'Placed') && (
-                                          <button 
-                                            onClick={() => handleUpdateOrderStatus(order.id, 'Shipped')}
-                                            className="bg-brand text-white px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-brand/90 transition-colors shadow-lg shadow-brand/10"
-                                          >
-                                            Mark as Shipped
-                                          </button>
-                                        )}
-
-                                        {order.status === 'Shipped' && (
-                                          <button 
-                                            onClick={() => handleUpdateOrderStatus(order.id, 'Delivered')}
-                                            className="bg-gray-900 text-white px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-black transition-colors shadow-lg shadow-gray-200"
-                                          >
-                                            Mark as Delivered
-                                          </button>
-                                        )}
-
-                                        {(order.status !== 'Cancelled' && order.status !== 'Delivered') && (
-                                          <button 
-                                            onClick={() => handleUpdateOrderStatus(order.id, 'Cancelled')}
-                                            className="bg-red-50 text-red-500 px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-red-100 transition-colors ml-auto border border-red-100"
-                                          >
-                                            Cancel
-                                          </button>
-                                        )}
+                                        <select
+                                          value={order.status}
+                                          onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
+                                          className="bg-white border border-gray-200 text-gray-700 px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest outline-none focus:ring-2 focus:ring-brand focus:border-brand"
+                                        >
+                                          {['Placed', 'Awaiting Payment Confirmation', 'Processing', 'Approved', 'Partially Shipped', 'Shipped', 'On Hold', 'Delivered', 'Cancelled'].map((statusOption) => (
+                                            <option key={statusOption} value={statusOption}>
+                                              {statusOption}
+                                            </option>
+                                          ))}
+                                        </select>
                                      </div>
                                   </div>
                               </div>
@@ -3218,7 +3238,12 @@ export default function App() {
                         <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest mb-1">Current Phase</p>
                         <h4 className={`text-xl font-black italic uppercase tracking-tighter ${
                           trackingResult.status === 'Delivered' ? 'text-green-600' : 
-                          trackingResult.status === 'Cancelled' ? 'text-red-500' : 'text-brand'
+                          trackingResult.status === 'Cancelled' ? 'text-red-500' : 
+                          trackingResult.status === 'Awaiting Payment Confirmation' ? 'text-purple-600' :
+                          trackingResult.status === 'Processing' ? 'text-indigo-600' :
+                          trackingResult.status === 'Partially Shipped' ? 'text-teal-600' :
+                          trackingResult.status === 'On Hold' ? 'text-orange-600' :
+                          'text-brand'
                         }`}>
                           {trackingResult.status}
                         </h4>
