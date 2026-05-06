@@ -1509,10 +1509,10 @@ export default function App() {
         <section id="products" className="py-20 max-w-7xl mx-auto px-4 sm:px-6">
           <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-6 mb-12">
             <div>
-              <h2 className="text-3xl font-bold tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
                 {selectedMainCategory ? `Filtered: ${selectedMainCategory}` : "Featured Collection"}
               </h2>
-              <p className="text-gray-500 mt-2">
+              <p className="text-sm sm:text-base text-gray-500 mt-2">
                 {selectedMainCategory ? `Viewing items in ${selectedMainCategory}.` : "Curated for serious collectors"}
               </p>
             </div>
@@ -1521,12 +1521,12 @@ export default function App() {
                 <button 
                   onClick={() => {
                     setSelectedMainCategory(null);
-                    setSelectedCategory("All");
+                    setSelectedCategory('All');
                     setIsFilterVisible(false);
                   }}
-                  className="bg-[#2A599D] text-white px-6 py-3 rounded-xl text-sm font-black uppercase tracking-widest flex items-center gap-2 hover:bg-brand transition-all"
+                  className="bg-[#2A599D] text-white px-4 py-2.5 sm:px-6 sm:py-3 rounded-xl text-[10px] sm:text-sm font-black uppercase tracking-widest flex items-center gap-2 hover:bg-brand transition-all"
                 >
-                  <Home className="w-4 h-4" /> Home 
+                  <Home className="w-3 h-3 sm:w-4 sm:h-4" /> Home 
                 </button>
               ) : (
                 <div className="text-sm font-medium text-brand hover:underline cursor-pointer flex items-center gap-1" onClick={() => { setIsFilterVisible(false); }}>
@@ -1536,11 +1536,11 @@ export default function App() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 md:gap-12">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-8 md:gap-12">
             {loading ? (
               Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="animate-pulse space-y-4">
-                  <div className="aspect-[4/5] bg-gray-100 rounded-2xl" />
+                  <div className="aspect-[4/5] bg-gray-100 rounded-xl sm:rounded-2xl" />
                   <div className="h-4 bg-gray-100 rounded w-2/3" />
                   <div className="h-4 bg-gray-100 rounded w-1/3" />
                 </div>
@@ -1572,9 +1572,9 @@ export default function App() {
                 viewport={{ once: true }}
                 transition={{ delay: idx * 0.05 }}
                 onClick={() => setSelectedProduct(product)}
-                className="group cursor-pointer bg-white rounded-[2rem] p-4 border border-gray-100 hover:border-[#FBD641] hover:shadow-2xl hover:shadow-yellow-100/50 transition-all duration-500"
+                className="group cursor-pointer bg-white rounded-2xl sm:rounded-[2rem] p-2 sm:p-4 border border-gray-100 hover:border-[#FBD641] hover:shadow-2xl hover:shadow-yellow-100/50 transition-all duration-500"
               >
-                <div className="aspect-[4/5] overflow-hidden bg-gray-50 rounded-2xl mb-5 relative shadow-inner">
+                <div className="aspect-[4/5] overflow-hidden bg-gray-50 rounded-xl sm:rounded-2xl mb-3 sm:mb-5 relative shadow-inner">
                   <img 
                     src={product.image} 
                     alt={product.name}
@@ -1582,41 +1582,41 @@ export default function App() {
                   />
                   
                   {/* Stock Badges */}
-                  <div className="absolute top-4 left-4 flex flex-col gap-2">
+                  <div className="absolute top-2 left-2 sm:top-4 sm:left-4 flex flex-col gap-1 sm:gap-2">
                     {(!product.inStock || product.stock === 0) ? (
-                      <div className="px-4 py-2 bg-red-600 text-white text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg ring-4 ring-red-50">
+                      <div className="px-2 py-1 sm:px-4 sm:py-2 bg-red-600 text-white text-[7px] sm:text-[9px] font-black uppercase tracking-widest rounded-lg sm:rounded-xl shadow-lg ring-2 sm:ring-4 ring-red-50">
                         Sold Out
                       </div>
                     ) : product.stock <= 5 ? (
-                      <div className="px-4 py-2 bg-orange-500 text-white text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg ring-4 ring-orange-50">
-                        Only {product.stock} left
+                      <div className="px-2 py-1 sm:px-4 sm:py-2 bg-orange-500 text-white text-[7px] sm:text-[9px] font-black uppercase tracking-widest rounded-lg sm:rounded-xl shadow-lg ring-2 sm:ring-4 ring-orange-50">
+                        Only {product.stock}
                       </div>
                     ) : (
-                      <div className="px-4 py-2 bg-[#2A599D] text-[#FBD641] text-[9px] font-black uppercase tracking-widest rounded-xl shadow-lg ring-4 ring-blue-50/50">
+                      <div className="px-2 py-1 sm:px-4 sm:py-2 bg-[#2A599D] text-[#FBD641] text-[7px] sm:text-[9px] font-black uppercase tracking-widest rounded-lg sm:rounded-xl shadow-lg ring-2 sm:ring-4 ring-blue-50/50">
                         In Stock
                       </div>
                     )}
                   </div>
 
                   <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                  <div className="absolute inset-x-0 bottom-0 p-6 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-500">
-                     <div className="bg-[#FBD641] py-4 rounded-2xl text-center text-[10px] font-black uppercase tracking-widest text-[#2A599D] shadow-xl">
+                  <div className="absolute inset-x-0 bottom-0 p-2 sm:p-6 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-500">
+                     <div className="bg-[#FBD641] py-2 sm:py-4 rounded-xl sm:rounded-2xl text-center text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-[#2A599D] shadow-xl">
                         Open Vault Details
                      </div>
                   </div>
                 </div>
-                <div className="px-2 pb-2">
-                  <p className="text-[10px] font-black text-[#2A599D]/50 uppercase tracking-[0.2em] mb-1">{product.category}</p>
-                  <div className="flex items-center gap-2 mb-2">
-                     <div className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-full ${product.inStock && product.stock > 0 ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-500'}`}>
-                        {product.inStock && product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
+                <div className="px-1 sm:px-2 pb-1 sm:pb-2">
+                  <p className="text-[8px] sm:text-[10px] font-black text-[#2A599D]/50 uppercase tracking-[0.2em] mb-1">{product.category}</p>
+                  <div className="flex items-center gap-1 sm:gap-2 mb-1 sm:mb-2">
+                     <div className={`text-[7px] sm:text-[8px] font-black uppercase px-2 py-0.5 rounded-full ${product.inStock && product.stock > 0 ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-500'}`}>
+                        {product.inStock && product.stock > 0 ? `${product.stock} in stock` : 'Sold out'}
                      </div>
                   </div>
-                  <h3 className="text-xl font-bold tracking-tight text-gray-900 group-hover:text-[#2A599D] transition-colors line-clamp-1">{product.name}</h3>
-                  <div className="flex items-center justify-between mt-3">
-                    <Price amount={product.price} className="text-[#2A599D] text-lg" />
-                    <div className="w-8 h-8 rounded-full bg-gray-50 flex items-center justify-center group-hover:bg-[#FBD641] transition-colors">
-                      <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-[#2A599D]" />
+                  <h3 className="text-sm sm:text-xl font-bold tracking-tight text-gray-900 group-hover:text-[#2A599D] transition-colors line-clamp-1">{product.name}</h3>
+                  <div className="flex items-center justify-between mt-1 sm:mt-3">
+                    <Price amount={product.price} className="text-[#2A599D] text-xs sm:text-lg" />
+                    <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-gray-50 flex items-center justify-center group-hover:bg-[#FBD641] transition-colors">
+                      <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4 text-gray-400 group-hover:text-[#2A599D]" />
                     </div>
                   </div>
                 </div>
@@ -1929,68 +1929,68 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="relative w-full max-w-5xl bg-white rounded-[3rem] overflow-hidden shadow-2xl flex flex-col md:flex-row"
+              className="relative w-full max-w-5xl bg-white rounded-3xl sm:rounded-[3rem] overflow-hidden shadow-2xl flex flex-col md:flex-row max-h-[90vh]"
             >
               <button 
                 onClick={() => setSelectedProduct(null)}
-                className="absolute top-6 right-6 z-10 p-3 bg-white/80 backdrop-blur-md rounded-full shadow-lg hover:bg-white transition-colors"
+                className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 p-2 sm:p-3 bg-white/80 backdrop-blur-md rounded-full shadow-lg hover:bg-white transition-colors"
               >
-                <X className="w-5 h-5 text-[#2A599D]" />
+                <X className="w-4 h-4 sm:w-5 sm:h-5 text-[#2A599D]" />
               </button>
 
-              <div className="w-full md:w-1/2 h-[40vh] md:h-[70vh] bg-gray-50 relative">
+              <div className="w-full md:w-1/2 h-[35vh] sm:h-[40vh] md:h-[70vh] shrink-0 bg-gray-50 relative">
                 <img src={selectedProduct.image} className="w-full h-full object-cover" alt="" />
-                <div className="absolute bottom-8 left-8 flex gap-2">
-                   <div className="px-4 py-2 bg-white/80 backdrop-blur-md rounded-xl text-[10px] font-black uppercase tracking-widest text-[#2A599D] shadow-xl border border-white">
+                <div className="absolute bottom-4 left-4 sm:bottom-8 sm:left-8 flex gap-2">
+                   <div className="px-3 py-1 sm:px-4 sm:py-2 bg-white/80 backdrop-blur-md rounded-lg sm:rounded-xl text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-[#2A599D] shadow-xl border border-white">
                       {selectedProduct.category}
                    </div>
                 </div>
               </div>
 
-              <div className="flex-1 p-8 md:p-12 flex flex-col">
+              <div className="flex-1 p-5 sm:p-8 md:p-12 flex flex-col overflow-y-auto">
                 <div className="mb-auto">
-                  <div className="flex items-center gap-3 mb-6">
+                  <div className="flex items-center gap-2 sm:gap-3 mb-4 sm:mb-6">
                     {(selectedProduct.stock > 0 && selectedProduct.inStock && !selectedProduct.isOutOfStock) ? (
-                      <div className="px-4 py-1.5 bg-green-50 text-green-600 rounded-full text-[10px] font-black uppercase tracking-widest border border-green-100 flex items-center gap-2">
-                        <CheckCircle2 className="w-3 h-3" /> In Stock
+                      <div className="px-3 py-1 sm:px-4 sm:py-1.5 bg-green-50 text-green-600 rounded-full text-[8px] sm:text-[10px] font-black uppercase tracking-widest border border-green-100 flex items-center gap-1.5 sm:gap-2">
+                        <CheckCircle2 className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> In Stock
                       </div>
                     ) : (
-                      <div className="px-4 py-1.5 bg-red-50 text-red-500 rounded-full text-[10px] font-black uppercase tracking-widest border border-red-100 flex items-center gap-2">
-                        <X className="w-3 h-3" /> Stock Out
+                      <div className="px-3 py-1 sm:px-4 sm:py-1.5 bg-red-50 text-red-500 rounded-full text-[8px] sm:text-[10px] font-black uppercase tracking-widest border border-red-100 flex items-center gap-1.5 sm:gap-2">
+                        <X className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> Stock Out
                       </div>
                     )}
                     {selectedProduct.stock > 0 && selectedProduct.stock <= 5 && !selectedProduct.isOutOfStock && (
-                       <span className="text-[10px] font-black text-orange-500 uppercase">Only {selectedProduct.stock} pieces left!</span>
+                       <span className="text-[8px] sm:text-[10px] font-black text-orange-500 uppercase">Only {selectedProduct.stock} pieces left!</span>
                     )}
                   </div>
 
-                  <h2 className="text-4xl md:text-5xl font-black italic uppercase tracking-tighter text-gray-900 leading-none mb-6">
+                  <h2 className="text-3xl sm:text-4xl md:text-5xl font-black italic uppercase tracking-tighter text-gray-900 leading-none mb-4 sm:mb-6">
                     {selectedProduct.name}
                   </h2>
                   
-                  <div className="mb-8">
-                    <Price amount={selectedProduct.price} className="text-4xl text-[#2A599D]" />
+                  <div className="mb-6 sm:mb-8">
+                    <Price amount={selectedProduct.price} className="text-3xl sm:text-4xl text-[#2A599D]" />
                   </div>
 
-                  <div className="space-y-4 mb-10">
-                    <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400">Vault Intelligence</h3>
-                    <p className="text-gray-500 leading-relaxed text-sm md:text-base font-light italic">
+                  <div className="space-y-2 sm:space-y-4 mb-6 sm:mb-10">
+                    <h3 className="text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-gray-400">Vault Intelligence</h3>
+                    <p className="text-gray-500 leading-relaxed text-xs sm:text-sm md:text-base font-light italic">
                       "{selectedProduct.description}"
                     </p>
                   </div>
                 </div>
 
-                <div className="space-y-4 mb-8">
-                  <h3 className="text-[10px] font-black uppercase tracking-widest text-gray-400">Order Quantity</h3>
-                  <div className="flex items-center gap-4">
-                    <div className="flex items-center bg-gray-50 rounded-2xl border border-gray-100 p-1">
+                <div className="space-y-2 sm:space-y-4 mb-6 sm:mb-8">
+                  <h3 className="text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-gray-400">Order Quantity</h3>
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="flex items-center bg-gray-50 rounded-xl sm:rounded-2xl border border-gray-100 p-1">
                       <button 
                         onClick={() => setBuyQuantity(Math.max(1, buyQuantity - 1))}
-                        className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-white transition-colors text-gray-500"
+                        className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg sm:rounded-xl hover:bg-white transition-colors text-gray-500"
                       >
                         -
                       </button>
-                      <span className="w-12 text-center font-black italic text-gray-900">{buyQuantity}</span>
+                      <span className="w-8 sm:w-12 text-center text-sm sm:text-base font-black italic text-gray-900">{buyQuantity}</span>
                       <button 
                         onClick={() => {
                           if (buyQuantity < (selectedProduct.stock || 0)) {
@@ -1999,25 +1999,25 @@ export default function App() {
                             addToast("Maximum stock reached.", "info");
                           }
                         }}
-                        className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-white transition-colors text-gray-500"
+                        className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-lg sm:rounded-xl hover:bg-white transition-colors text-gray-500"
                       >
                         +
                       </button>
                     </div>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                       Subtotal: <Price amount={selectedProduct.price * buyQuantity} className="ml-1" />
+                    <p className="text-[8px] sm:text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                       Subtotal: <Price amount={selectedProduct.price * buyQuantity} className="ml-1 text-sm sm:text-base" />
                     </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <button 
                     disabled={!selectedProduct.inStock || selectedProduct.stock === 0 || selectedProduct.isOutOfStock}
                     onClick={() => {
                       addToCart(selectedProduct, buyQuantity);
                       setSelectedProduct(null);
                     }}
-                    className="w-full h-16 rounded-2xl border-2 border-[#2A599D] text-[#2A599D] font-black uppercase tracking-widest text-xs hover:bg-[#2A599D]/5 transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
+                    className="w-full h-12 sm:h-16 rounded-xl sm:rounded-2xl border-2 border-[#2A599D] text-[#2A599D] font-black uppercase tracking-widest text-[10px] sm:text-xs hover:bg-[#2A599D]/5 transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
                   >
                     Add to Cart
                   </button>
@@ -2028,7 +2028,7 @@ export default function App() {
                       setSelectedProduct(null);
                       setIsCheckoutOpen(true);
                     }}
-                    className="w-full h-16 rounded-2xl bg-[#FBD641] text-[#2A599D] font-black uppercase tracking-widest text-xs shadow-xl shadow-yellow-100 hover:shadow-yellow-200 transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
+                    className="w-full h-12 sm:h-16 rounded-xl sm:rounded-2xl bg-[#FBD641] text-[#2A599D] font-black uppercase tracking-widest text-[10px] sm:text-xs shadow-lg shadow-yellow-100 hover:shadow-yellow-200 transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
                   >
                     Direct Buy Now
                   </button>
