@@ -733,6 +733,13 @@ export default function App() {
           .eq('id', editingProduct.id);
         if (error) throw error;
         localStorage.setItem('desc_' + editingProduct.id, productForm.description);
+        
+        setProducts(prev => prev.map(p => p.id === editingProduct.id ? { 
+          ...p, 
+          ...supabaseProduct, 
+          image: supabaseProduct.img, 
+          description: productForm.description 
+        } : p));
       } else {
         const newId = `prod-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
         const { error } = await supabase
@@ -744,6 +751,13 @@ export default function App() {
           }]);
         if (error) throw error;
         localStorage.setItem('desc_' + newId, productForm.description);
+        
+        setProducts(prev => [{
+          ...supabaseProduct, 
+          id: newId, 
+          image: supabaseProduct.img, 
+          description: productForm.description 
+        } as any, ...prev]);
       }
       setIsAddingProduct(false);
       setEditingProduct(null);
@@ -1001,15 +1015,16 @@ export default function App() {
   const updateQuantity = (id: string, delta: number) => {
     setCart(prev => prev.map(item => {
       if (item.id === id) {
-        const stock = item.stock || 0;
+        const currentProduct = products.find(p => p.id === id);
+        const currentStock = currentProduct?.stock ?? item.stock ?? 0;
         const newQty = Math.max(0, item.quantity + delta);
         
-        if (delta > 0 && newQty > stock) {
+        if (delta > 0 && newQty > currentStock) {
           addToast(`Maximum available stock reached for ${item.name}`, 'error');
-          return item;
+          return { ...item, stock: currentStock }; // sync stock while returning
         }
         
-        return { ...item, quantity: newQty };
+        return { ...item, quantity: newQty, stock: currentStock };
       }
       return item;
     }).filter(item => item.quantity > 0));
