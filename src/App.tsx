@@ -2320,7 +2320,7 @@ export default function App() {
                                   value={checkoutDetails.fullName}
                                   onChange={(e) => setCheckoutDetails({...checkoutDetails, fullName: e.target.value})}
                                   className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 outline-none focus:ring-2 focus:ring-brand transition-all text-sm font-medium" 
-                                  placeholder="Mosiur Rahman" 
+                                  placeholder="Your Full Name" 
                                 />
                               </div>
 
@@ -2333,7 +2333,7 @@ export default function App() {
                                     value={checkoutDetails.phone}
                                     onChange={(e) => setCheckoutDetails({...checkoutDetails, phone: e.target.value})}
                                     className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 outline-none focus:ring-2 focus:ring-brand transition-all text-sm font-medium" 
-                                    placeholder="017xxxxxxxx" 
+                                    placeholder="Your Contact Number" 
                                   />
                                 </div>
                                 <div className="space-y-2">
@@ -2358,7 +2358,7 @@ export default function App() {
                                   value={checkoutDetails.address}
                                   onChange={(e) => setCheckoutDetails({...checkoutDetails, address: e.target.value})}
                                   className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 outline-none focus:ring-2 focus:ring-brand transition-all text-sm font-medium h-24 resize-none" 
-                                  placeholder="House 12, Road 4, Sector 7, Uttara" 
+                                  placeholder="Your Delivery Address" 
                                 />
                               </div>
                            </div>
