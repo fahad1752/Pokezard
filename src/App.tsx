@@ -393,19 +393,24 @@ export default function App() {
             handleSupabaseError(error, OperationType.GET, "orders", user?.id, user?.email);
           } catch (e) {}
         } else {
-          const mappedAdminOrders = (data || []).map(o => ({
-            ...o,
-            items: o.cart || o.items || [],
-            date: o.created_at ? new Date(o.created_at).toLocaleDateString() : o.date || 'Unknown',
-            customer: o.customer || {
-              fullName: o.customerName || 'Unknown',
-              phone: o.phone || 'N/A',
-              address: o.address || 'N/A',
-              district: o.district || 'N/A',
-              transactionId: o.transactionId || '',
-              senderNumber: o.senderNumber || '',
-            }
-          }));
+          const mappedAdminOrders = (data || []).map(o => {
+            const items = o.cart || o.items || [];
+            const meta = items.find((i: any) => i.isMetadata);
+            const actualCart = items.filter((i: any) => !i.isMetadata);
+            return {
+              ...o,
+              items: actualCart,
+              date: o.created_at ? new Date(o.created_at).toLocaleDateString() : o.date || 'Unknown',
+              customer: o.customer || {
+                fullName: o.customerName || 'Unknown',
+                phone: o.phone || 'N/A',
+                address: o.address || 'N/A',
+                district: o.district || 'N/A',
+                transactionId: o.transactionId || meta?.transactionId || '',
+                senderNumber: o.senderNumber || meta?.senderNumber || '',
+              }
+            };
+          });
           setAdminOrders(mappedAdminOrders);
         }
       };
@@ -435,19 +440,24 @@ export default function App() {
           .order('created_at', { ascending: false });
         
         if (!error) {
-          const mappedUserOrders = (data || []).map(o => ({
-            ...o,
-            items: o.cart || o.items || [],
-            date: o.created_at ? new Date(o.created_at).toLocaleDateString() : o.date || 'Unknown',
-            customer: o.customer || {
-              fullName: o.customerName || 'Unknown',
-              phone: o.phone || 'N/A',
-              address: o.address || 'N/A',
-              district: o.district || 'N/A',
-              transactionId: o.transactionId || '',
-              senderNumber: o.senderNumber || '',
-            }
-          }));
+          const mappedUserOrders = (data || []).map(o => {
+            const items = o.cart || o.items || [];
+            const meta = items.find((i: any) => i.isMetadata);
+            const actualCart = items.filter((i: any) => !i.isMetadata);
+            return {
+              ...o,
+              items: actualCart,
+              date: o.created_at ? new Date(o.created_at).toLocaleDateString() : o.date || 'Unknown',
+              customer: o.customer || {
+                fullName: o.customerName || 'Unknown',
+                phone: o.phone || 'N/A',
+                address: o.address || 'N/A',
+                district: o.district || 'N/A',
+                transactionId: o.transactionId || meta?.transactionId || '',
+                senderNumber: o.senderNumber || meta?.senderNumber || '',
+              }
+            };
+          });
           setUserOrders(mappedUserOrders);
         }
       };
@@ -724,7 +734,7 @@ export default function App() {
         maincategory: productForm.mainCategory,
         img: productForm.image,
         stock: productForm.stock,
-        inStock: productForm.inStock,
+        inStock: productForm.stock > 0,
         updated_at: new Date().toISOString()
       };
 
@@ -1035,34 +1045,43 @@ export default function App() {
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const bdPhoneRegex = /^01[3-9]\d{8}$/;
-
-    if (!bdPhoneRegex.test(checkoutDetails.phone)) {
-      addToast("Please enter a valid 11-digit Bangladeshi phone number (e.g., 017xxxxxxxx).", "error");
+    if (checkoutDetails.phone.replace(/[\s-]/g, '').length < 11) {
+      addToast("Please enter a valid 11-digit phone number.", "error");
       return;
     }
 
     if (paymentMethod === 'bkash') {
-      if (!bdPhoneRegex.test(checkoutDetails.senderNumber)) {
-        addToast("Please enter a valid 11-digit bKash sender number.", "error");
+      if (checkoutDetails.senderNumber.replace(/[\s-]/g, '').length < 11) {
+        addToast("Please enter a valid bKash sender number.", "error");
         return;
       }
-      if (checkoutDetails.transactionId.trim().length < 8) {
+      if (checkoutDetails.transactionId.trim().length < 6) {
         addToast("Please enter a valid Transaction ID.", "error");
         return;
       }
     }
 
     const newId = `#PX-${Math.floor(100000 + Math.random() * 900000)}`;
+    const itemsPayload = cart.map(item => ({
+      id: item.id,
+      name: item.name,
+      price: item.price,
+      quantity: item.quantity,
+      image: item.image
+    }));
+    
+    // Embed missing columns directly into the JSONB array since Supabase lacks these columns
+    if (paymentMethod === 'bkash') {
+       itemsPayload.push({
+         isMetadata: true,
+         transactionId: checkoutDetails.transactionId,
+         senderNumber: checkoutDetails.senderNumber
+       } as any);
+    }
+
     const newOrder = {
       id: newId,
-      cart: cart.map(item => ({
-        id: item.id,
-        name: item.name,
-        price: item.price,
-        quantity: item.quantity,
-        image: item.image
-      })),
+      cart: itemsPayload,
       customerName: checkoutDetails.fullName,
       phone: checkoutDetails.phone,
       address: checkoutDetails.address,
@@ -1071,8 +1090,6 @@ export default function App() {
       status: 'Placed',
       paymentMethod,
       paymentAmountType,
-      transactionId: checkoutDetails.transactionId,
-      senderNumber: checkoutDetails.senderNumber,
       user_id: user?.id || null,
       courier: selectedDistrict === 'Dhaka' ? 'Pathao Courier' : 'Steadfast Courier',
       steps: [
@@ -1113,17 +1130,18 @@ export default function App() {
       }
       
       // Update local state for immediate feedback
+      const displayItems = newOrder.cart.filter(item => !item.isMetadata);
       const mappedNewOrder = {
         ...newOrder,
-        items: newOrder.cart,
+        items: displayItems,
         date: new Date().toLocaleDateString(),
         customer: {
           fullName: newOrder.customerName,
           phone: newOrder.phone,
           address: newOrder.address,
           district: newOrder.district,
-          transactionId: newOrder.transactionId,
-          senderNumber: newOrder.senderNumber,
+          transactionId: checkoutDetails.transactionId,
+          senderNumber: checkoutDetails.senderNumber,
         }
       };
       setOrders(prev => [mappedNewOrder, ...prev]);
@@ -1131,7 +1149,8 @@ export default function App() {
       setIsOrderPlaced(true);
       setCart([]);
       setCheckoutDetails({ fullName: "", phone: "", address: "", transactionId: "", senderNumber: "" });
-    } catch (error) {
+    } catch (error: any) {
+      addToast(error?.message || "Error placing order. Please try again.", "error");
       handleSupabaseError(error, OperationType.WRITE, "orders", user?.id, user?.email);
     }
   };
