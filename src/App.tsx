@@ -10,6 +10,7 @@ import {
   X, 
   Plus, 
   Minus, 
+  ZoomIn,
   ChevronRight, 
   ArrowRight,
   Menu,
@@ -150,6 +151,7 @@ export default function App() {
     return saved ? JSON.parse(saved) : [];
   });
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [zoomedImage, setZoomedImage] = useState<string | null>(null);
   const [buyQuantity, setBuyQuantity] = useState(1);
 
   useEffect(() => {
@@ -2020,8 +2022,16 @@ export default function App() {
                 <X className="w-4 h-4 sm:w-5 sm:h-5 text-[#2A599D]" />
               </button>
 
-              <div className="w-full md:w-1/2 h-[35vh] sm:h-[40vh] md:h-[70vh] shrink-0 bg-gray-50 relative">
-                <img src={selectedProduct.image} className="w-full h-full object-cover" alt="" />
+              <div className="w-full md:w-1/2 h-[35vh] sm:h-[40vh] md:h-[70vh] shrink-0 bg-gray-50 relative group">
+                <img 
+                  src={selectedProduct.image} 
+                  className="w-full h-full object-cover cursor-pointer transition-transform duration-300" 
+                  alt="" 
+                  onClick={() => setZoomedImage(selectedProduct.image)}
+                />
+                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 pointer-events-none transition-colors duration-300 flex items-center justify-center">
+                  <ZoomIn className="w-8 h-8 text-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300 drop-shadow-md" />
+                </div>
                 <div className="absolute bottom-4 left-4 sm:bottom-8 sm:left-8 flex gap-2">
                    <div className="px-3 py-1 sm:px-4 sm:py-2 bg-white/80 backdrop-blur-md rounded-lg sm:rounded-xl text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-[#2A599D] shadow-xl border border-white">
                       {selectedProduct.category}
@@ -2055,9 +2065,9 @@ export default function App() {
                   </div>
 
                   <div className="space-y-2 sm:space-y-4 mb-6 sm:mb-10">
-                    <h3 className="text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-gray-400">Vault Intelligence</h3>
-                    <p className="text-gray-500 leading-relaxed text-xs sm:text-sm md:text-base font-light italic">
-                      "{selectedProduct.description}"
+                    <h3 className="text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-gray-400">Description</h3>
+                    <p className="text-gray-500 leading-relaxed text-xs sm:text-sm md:text-base font-light italic whitespace-pre-wrap">
+                      {selectedProduct.description}
                     </p>
                   </div>
                 </div>
@@ -3541,6 +3551,40 @@ export default function App() {
           >
             <ChevronRight className="w-6 h-6 -rotate-90 group-hover:-translate-y-1 transition-transform" />
           </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* --- Zoomed Image Modal --- */}
+      <AnimatePresence>
+        {zoomedImage && (
+          <div className="fixed inset-0 z-[250] flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setZoomedImage(null)}
+              className="absolute inset-0 bg-black/90 backdrop-blur-xl cursor-pointer"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative max-w-7xl max-h-[90vh] w-full h-full flex items-center justify-center pointer-events-none"
+            >
+              <button 
+                onClick={() => setZoomedImage(null)}
+                className="absolute top-4 right-4 sm:top-8 sm:right-8 z-10 p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full shadow-lg transition-colors pointer-events-auto"
+              >
+                <X className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
+              </button>
+              <img 
+                src={zoomedImage} 
+                className="max-w-full max-h-full object-contain pointer-events-auto shadow-2xl rounded-2xl" 
+                alt="Zoomed" 
+                onClick={(e) => e.stopPropagation()}
+              />
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
