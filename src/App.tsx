@@ -1681,7 +1681,7 @@ export default function App() {
                   <img 
                     src={product.image} 
                     alt={product.name}
-                    className={`w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110 ${(!product.inStock || product.stock === 0) ? "opacity-50 grayscale" : ""}`}
+                    className={`w-full h-full object-contain transition-transform duration-1000 group-hover:scale-110 ${(!product.inStock || product.stock === 0) ? "opacity-50 grayscale" : ""}`}
                   />
                   
                   {/* Stock Badges */}
@@ -2041,10 +2041,10 @@ export default function App() {
                 <X className="w-4 h-4 sm:w-5 sm:h-5 text-[#2A599D]" />
               </button>
 
-              <div className="w-full md:w-1/2 h-[35vh] sm:h-[40vh] md:h-[70vh] shrink-0 bg-gray-50 relative group">
+              <div className="w-full md:w-1/2 h-[35vh] sm:h-[40vh] md:h-[70vh] shrink-0 bg-gray-50 relative group p-4">
                 <img 
                   src={selectedProduct.image} 
-                  className="w-full h-full object-cover cursor-pointer transition-transform duration-300" 
+                  className="w-full h-full object-contain cursor-pointer transition-transform duration-300" 
                   alt="" 
                   onClick={() => setZoomedImage(selectedProduct.image)}
                 />
