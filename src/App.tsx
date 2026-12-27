@@ -189,6 +189,8 @@ export default function App() {
   // Admin State
   const [adminTab, setAdminTab] = useState<'inventory' | 'orders' | 'categories'>('inventory');
   const [adminOrderFilter, setAdminOrderFilter] = useState<string>('All');
+  const [adminInventorySearch, setAdminInventorySearch] = useState<string>('');
+  const [adminOrdersLoading, setAdminOrdersLoading] = useState<boolean>(false);
   const [user, setUser] = useState<any>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [logoClicks, setLogoClicks] = useState(0);
@@ -508,45 +510,50 @@ export default function App() {
 
   useEffect(() => {
     if (isAdmin) {
-      const fetchOrders = async () => {
-        const { data, error } = await supabase
-          .from('orders')
-          .select('*')
-          .order('created_at', { ascending: false });
-        
-        if (error) {
-          try {
-            handleSupabaseError(error, OperationType.GET, "orders", user?.id, user?.email);
-          } catch (e) {}
-        } else {
-          const mappedAdminOrders = (data || []).map(o => {
-            const items = o.cart || o.items || [];
-            const meta = items.find((i: any) => i.isMetadata);
-            const actualCart = items.filter((i: any) => !i.isMetadata);
-            return {
-              ...o,
-              items: actualCart,
-              date: o.created_at ? new Date(o.created_at).toLocaleDateString() : o.date || 'Unknown',
-              customer: o.customer || {
-                fullName: o.customerName || 'Unknown',
-                phone: o.phone || 'N/A',
-                address: o.address || 'N/A',
-                district: o.district || 'N/A',
-                transactionId: o.transactionId || meta?.transactionId || '',
-                senderNumber: o.senderNumber || meta?.senderNumber || '',
-              }
-            };
-          });
-          setAdminOrders(mappedAdminOrders);
+      const fetchOrders = async (showLoader = false) => {
+        if (showLoader) setAdminOrdersLoading(true);
+        try {
+          const { data, error } = await supabase
+            .from('orders')
+            .select('*')
+            .order('created_at', { ascending: false });
+          
+          if (error) {
+            try {
+              handleSupabaseError(error, OperationType.GET, "orders", user?.id, user?.email);
+            } catch (e) {}
+          } else {
+            const mappedAdminOrders = (data || []).map(o => {
+              const items = o.cart || o.items || [];
+              const meta = items.find((i: any) => i.isMetadata);
+              const actualCart = items.filter((i: any) => !i.isMetadata);
+              return {
+                ...o,
+                items: actualCart,
+                date: o.created_at ? new Date(o.created_at).toLocaleDateString() : o.date || 'Unknown',
+                customer: o.customer || {
+                  fullName: o.customerName || 'Unknown',
+                  phone: o.phone || 'N/A',
+                  address: o.address || 'N/A',
+                  district: o.district || 'N/A',
+                  transactionId: o.transactionId || meta?.transactionId || '',
+                  senderNumber: o.senderNumber || meta?.senderNumber || '',
+                }
+              };
+            });
+            setAdminOrders(mappedAdminOrders);
+          }
+        } finally {
+          setAdminOrdersLoading(false);
         }
       };
 
-      fetchOrders();
+      fetchOrders(true);
 
       const channel = supabase
         .channel('admin-orders-changes')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
-          fetchOrders();
+          fetchOrders(false);
         })
         .subscribe();
 
@@ -796,6 +803,21 @@ export default function App() {
     return [...base, ...finalManagedAndProduct];
   }, [managedCategories, products]);
 
+  const filteredAdminProducts = useMemo(() => {
+    const q = adminInventorySearch.trim().toLowerCase();
+    if (!q) return products;
+    return products.filter(p =>
+      p.name.toLowerCase().includes(q) ||
+      (p.category || '').toLowerCase().includes(q) ||
+      (p.mainCategory || '').toLowerCase().includes(q)
+    );
+  }, [products, adminInventorySearch]);
+
+  const filteredAdminOrders = useMemo(() => {
+    if (adminOrderFilter === 'All') return adminOrders;
+    return adminOrders.filter(o => o.status === adminOrderFilter);
+  }, [adminOrders, adminOrderFilter]);
+
   const { cartTotal, cartCount } = useMemo(() => {
     let total = 0;
     let count = 0;
@@ -885,7 +907,7 @@ export default function App() {
         maincategory: productForm.mainCategory,
         img: imageToSave,
         stock: productForm.stock,
-        inStock: productForm.stock > 0,
+        inStock: productForm.inStock && productForm.stock > 0,
         updated_at: new Date().toISOString()
       };
 
@@ -976,14 +998,22 @@ export default function App() {
     fetchProducts();
   };
 
-  const handleDeleteProduct = async (id: string | number) => {
+  const handleDeleteProduct = async (id: string | number, name?: string) => {
     if (!isAdmin) return;
+    const confirmed = window.confirm(`Delete "${name || 'this product'}"? This cannot be undone.`);
+    if (!confirmed) return;
     try {
       const { error } = await supabase
         .from('products')
         .delete()
         .eq('id', String(id));
       if (error) throw error;
+      setProducts(prev => {
+        const next = prev.filter(p => p.id !== String(id));
+        productsRef.current = next;
+        cacheSet('products_v1', next);
+        return next;
+      });
       addToast("Product deleted successfully.", "success");
     } catch (error: any) {
       addToast(`Delete failed: ${error?.message || (typeof error === 'object' ? JSON.stringify(error) : String(error))}`, 'error');
@@ -1467,17 +1497,31 @@ export default function App() {
 
   const toggleProductStock = async (productId: string, currentStatus: boolean) => {
     if (!isAdmin) return;
+    const nextInStock = !currentStatus;
+    const nextStock = nextInStock ? 10 : 0;
+    const updatedAt = new Date().toISOString();
     try {
       const { error } = await supabase
         .from('products')
         .update({
-          stock: !currentStatus ? 10 : 0,
-          updated_at: new Date().toISOString()
+          stock: nextStock,
+          inStock: nextInStock,
+          updated_at: updatedAt
         })
         .eq('id', productId);
       
       if (error) throw error;
-      addToast(`Product set to ${!currentStatus ? 'In Stock' : 'Out of Stock'}`, "success");
+      setProducts(prev => {
+        const next = prev.map(p =>
+          p.id === productId
+            ? { ...p, stock: nextStock, inStock: nextInStock, updated_at: updatedAt }
+            : p
+        );
+        productsRef.current = next;
+        cacheSet('products_v1', next);
+        return next;
+      });
+      addToast(`Product set to ${nextInStock ? 'In Stock' : 'Out of Stock'}`, "success");
     } catch (error) {
       addToast("Failed to update stock status.", "error");
       handleSupabaseError(error, OperationType.WRITE, `products/${productId}`, user?.id, user?.email);
@@ -2879,10 +2923,18 @@ export default function App() {
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="relative bg-white w-full max-w-5xl h-[85vh] rounded-[3rem] overflow-hidden shadow-2xl flex flex-col sm:flex-row"
+              className="relative bg-white w-full max-w-5xl h-[85vh] rounded-3xl sm:rounded-[3rem] overflow-hidden shadow-2xl flex flex-col sm:flex-row"
             >
+               <button
+                 type="button"
+                 onClick={() => setIsAdminPanelOpen(false)}
+                 aria-label="Close admin panel"
+                 className="absolute top-4 right-4 z-20 p-2 bg-white/90 hover:bg-gray-100 border border-gray-200 rounded-full text-gray-600 hover:text-gray-900 shadow-sm transition-colors"
+               >
+                 <X className="w-4 h-4" />
+               </button>
                {/* Admin Sidebar */}
-               <div className="w-full sm:w-64 bg-gray-50 border-r border-gray-100 p-8 flex flex-col justify-between">
+               <div className="w-full sm:w-64 bg-gray-50 border-b sm:border-b-0 sm:border-r border-gray-100 p-5 sm:p-8 flex flex-col justify-between shrink-0">
                   <div>
                     <div className="flex items-center gap-3 mb-10">
                        <ShieldCheck className="w-8 h-8 text-brand" />
@@ -2917,9 +2969,13 @@ export default function App() {
                     {user ? (
                       <div className="flex flex-col gap-4">
                         <div className="flex items-center gap-3">
-                          <img src={user.photoURL} alt="" className="w-8 h-8 rounded-full border border-gray-200" />
+                          <img
+                            src={userProfile?.photoURL || user.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(userProfile?.displayName || user.user_metadata?.full_name || user.email || 'Admin')}`}
+                            alt=""
+                            className="w-8 h-8 rounded-full border border-gray-200 object-cover bg-white shrink-0"
+                          />
                           <div className="min-w-0">
-                            <p className="text-[10px] font-black text-gray-900 truncate uppercase tracking-widest">{user.displayName}</p>
+                            <p className="text-[10px] font-black text-gray-900 truncate uppercase tracking-widest">{userProfile?.displayName || user.user_metadata?.full_name || user.displayName || 'Admin'}</p>
                             <p className="text-[8px] font-bold text-gray-400 truncate">{user.email}</p>
                           </div>
                         </div>
@@ -3181,33 +3237,65 @@ export default function App() {
                             </div>
                          </motion.form>
                        ) : (
-                         <div className="grid grid-cols-1 gap-3">
-                            {products.length === 0 && (
-                               <div className="text-center py-20 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-100">
-                                  <p className="text-gray-400 text-xs font-bold uppercase tracking-widest italic">No products in database. Please seed or add manualy.</p>
-                               </div>
+                         <div className="space-y-3">
+                            {products.length > 0 && (
+                              <div className="relative">
+                                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                                <input
+                                  type="text"
+                                  value={adminInventorySearch}
+                                  onChange={(e) => setAdminInventorySearch(e.target.value)}
+                                  placeholder="Search inventory by name or category..."
+                                  className="w-full bg-gray-50 border border-gray-200 rounded-xl py-2.5 pl-10 pr-9 text-xs font-medium outline-none focus:bg-white focus:border-brand/40 focus:ring-2 focus:ring-brand/15 transition-all"
+                                />
+                                {adminInventorySearch && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setAdminInventorySearch('')}
+                                    aria-label="Clear inventory search"
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-200/70"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             )}
-                            {products.map(p => (
-                              <div key={p.id} className="flex items-center gap-4 bg-gray-50/50 p-4 rounded-2xl border border-gray-100 group transition-all hover:bg-white hover:shadow-xl hover:shadow-gray-200/50">
-                                 <div className="w-12 h-16 bg-white rounded-xl overflow-hidden border border-gray-100 flex-shrink-0">
-                                    <img src={p.image} className="w-full h-full object-cover" alt="" />
+                            {products.length === 0 ? (
+                               <div className="text-center py-20 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-100">
+                                  <p className="text-gray-400 text-xs font-bold uppercase tracking-widest italic">No products in database. Please seed or add manually.</p>
+                               </div>
+                            ) : filteredAdminProducts.length === 0 ? (
+                               <div className="text-center py-12 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                                  <p className="text-gray-500 text-xs font-medium">No products match "{adminInventorySearch}".</p>
+                               </div>
+                            ) : filteredAdminProducts.map(p => (
+                              <div key={p.id} className="flex items-center gap-3 sm:gap-4 bg-gray-50/70 p-3 sm:p-4 rounded-2xl border border-gray-100 group transition-all hover:bg-white hover:shadow-md">
+                                 <div className="w-12 h-14 bg-gray-100 rounded-xl overflow-hidden border border-gray-200/70 flex-shrink-0">
+                                    {p.image ? (
+                                      <img src={p.image} loading="lazy" decoding="async" className="w-full h-full object-cover" alt={p.name} />
+                                    ) : (
+                                      <div className="w-full h-full animate-pulse bg-gray-200/70" />
+                                    )}
                                  </div>
                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2">
-                                       <h5 className="text-sm font-black text-gray-900 truncate">{p.name}</h5>
-                                       {p.inStock ? (
-                                         <span className="px-1.5 py-0.5 bg-green-50 text-green-600 text-[8px] font-black uppercase tracking-tighter border border-green-100 rounded">Live</span>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                       <h5 className="text-sm font-bold text-gray-900 truncate max-w-full">{p.name}</h5>
+                                       {p.inStock && (p.stock ?? 0) > 0 ? (
+                                         <span className="px-1.5 py-0.5 bg-green-50 text-green-600 text-[9px] font-bold uppercase border border-green-100 rounded">Live</span>
                                        ) : (
-                                         <span className="px-1.5 py-0.5 bg-red-50 text-red-500 text-[8px] font-black uppercase tracking-tighter border border-red-100 rounded">Draft</span>
+                                         <span className="px-1.5 py-0.5 bg-red-50 text-red-500 text-[9px] font-bold uppercase border border-red-100 rounded">Out</span>
                                        )}
                                        {p.stock !== undefined && (
-                                         <span className="px-1.5 py-0.5 bg-gray-50 text-gray-500 text-[8px] font-black uppercase tracking-tighter border border-gray-100 rounded">{p.stock} pcs</span>
+                                         <span className="px-1.5 py-0.5 bg-white text-gray-500 text-[9px] font-bold uppercase border border-gray-200 rounded">{p.stock} pcs</span>
                                        )}
                                     </div>
-                                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{p.category} &bull; <Price amount={p.price} className="opacity-80" /></p>
+                                    <p className="text-[11px] font-medium text-gray-400 mt-0.5 truncate">{p.category || p.mainCategory || 'Uncategorized'} &bull; <Price amount={p.price} className="text-gray-700" /></p>
                                  </div>
-                                 <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                 <div className="flex gap-1.5 sm:gap-2 shrink-0">
                                     <button 
+                                      type="button"
+                                      title="Edit product"
+                                      aria-label={`Edit ${p.name}`}
                                       onClick={() => {
                                         setIsAddingProduct(true);
                                         setEditingProduct(p);
@@ -3222,20 +3310,25 @@ export default function App() {
                                           stock: p.stock || 0
                                         });
                                       }}
-                                      className="p-3 bg-white shadow-sm border border-gray-100 rounded-xl text-gray-500 hover:text-brand transition-colors"
+                                      className="p-2 sm:p-2.5 bg-white shadow-sm border border-gray-200 rounded-xl text-gray-500 hover:text-brand hover:border-brand/30 transition-colors"
                                     >
                                        <Edit2 className="w-4 h-4" />
                                     </button>
                                     <button 
-                                      onClick={() => toggleProductStock(p.id, !!p.inStock)}
-                                       className={`p-3 bg-white shadow-sm border border-gray-100 rounded-xl transition-colors ${!p.inStock ? 'text-red-500 hover:bg-red-50' : 'text-green-500 hover:bg-green-50'}`}
-                                       title={!p.inStock ? "Set as In Stock" : "Set as Out of Stock"}
+                                      type="button"
+                                      onClick={() => toggleProductStock(p.id, !!(p.inStock && (p.stock ?? 0) > 0))}
+                                       className={`p-2 sm:p-2.5 bg-white shadow-sm border border-gray-200 rounded-xl transition-colors ${!(p.inStock && (p.stock ?? 0) > 0) ? 'text-red-500 hover:bg-red-50' : 'text-green-600 hover:bg-green-50'}`}
+                                       title={!(p.inStock && (p.stock ?? 0) > 0) ? "Set as In Stock (10 pcs)" : "Set as Out of Stock"}
+                                       aria-label={`Toggle stock for ${p.name}`}
                                      >
-                                        <Package className={`w-4 h-4 ${!p.inStock ? 'opacity-50' : ''}`} />
+                                        <Package className="w-4 h-4" />
                                      </button>
                                      <button 
-                                       onClick={() => handleDeleteProduct(p.id)}
-                                       className="p-3 bg-white shadow-sm border border-gray-100 rounded-xl text-gray-500 hover:text-red-500 transition-colors"
+                                       type="button"
+                                       title="Delete product"
+                                       aria-label={`Delete ${p.name}`}
+                                       onClick={() => handleDeleteProduct(p.id, p.name)}
+                                       className="p-2 sm:p-2.5 bg-white shadow-sm border border-gray-200 rounded-xl text-gray-500 hover:text-red-500 hover:border-red-200 transition-colors"
                                     >
                                        <Trash2 className="w-4 h-4" />
                                     </button>
@@ -3436,15 +3529,24 @@ export default function App() {
                        </div>
 
                        <div className="grid grid-cols-1 gap-6">
-                          {adminOrders.filter(o => adminOrderFilter === 'All' || o.status === adminOrderFilter).length === 0 ? (
+                          {adminOrdersLoading ? (
+                            Array.from({ length: 3 }).map((_, i) => (
+                              <div key={i} className="bg-gray-50 border border-gray-100 rounded-3xl p-6 space-y-4 animate-pulse">
+                                <div className="flex justify-between">
+                                  <div className="h-5 w-28 bg-gray-200 rounded-full" />
+                                  <div className="h-5 w-16 bg-gray-200 rounded" />
+                                </div>
+                                <div className="h-4 w-2/3 bg-gray-200 rounded" />
+                                <div className="h-10 w-full bg-gray-100 rounded-xl" />
+                              </div>
+                            ))
+                          ) : filteredAdminOrders.length === 0 ? (
                             <div className="text-center py-20 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-100 flex flex-col items-center justify-center">
                                <HistoryIcon className="w-12 h-12 text-gray-200 mb-4" />
                                <p className="text-gray-400 text-xs font-bold uppercase tracking-widest italic">No {adminOrderFilter !== 'All' ? adminOrderFilter.toLowerCase() : ''} orders found.</p>
                             </div>
                           ) : (
-                            adminOrders
-                              .filter(o => adminOrderFilter === 'All' || o.status === adminOrderFilter)
-                              .map((order: any) => (
+                            filteredAdminOrders.map((order: any) => (
                               <div key={order.id} className="bg-white border border-gray-100 rounded-[2.5rem] p-6 sm:p-8 hover:shadow-xl hover:shadow-gray-200/50 transition-all space-y-6">
                                  <div className="flex flex-col md:flex-row gap-8 items-start md:items-center">
                                     <div className="flex-1 min-w-0">
