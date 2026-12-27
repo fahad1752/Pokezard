@@ -743,16 +743,21 @@ export default function App() {
   };
 
   // Derived state
+  const isProductInStock = (p: Product) => Boolean(p.inStock) && (p.stock ?? 0) > 0;
+
   const filteredProducts = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const result = products.filter((p) => {
       const matchesSearch = !normalizedQuery ||
         p.name.toLowerCase().includes(normalizedQuery) ||
-        (p.category || "").toLowerCase().includes(normalizedQuery);
+        (p.category || "").toLowerCase().includes(normalizedQuery) ||
+        (p.mainCategory || "").toLowerCase().includes(normalizedQuery);
       
-      const matchesMainCategory = !selectedMainCategory || p.mainCategory === selectedMainCategory;
+      const matchesMainCategory = !selectedMainCategory ||
+        p.mainCategory === selectedMainCategory ||
+        p.category === selectedMainCategory;
       const matchesCategory = selectedCategory === "All" || p.category === selectedCategory;
-      const matchesStock = !showOnlyInStock || p.inStock;
+      const matchesStock = !showOnlyInStock || isProductInStock(p);
       
       return matchesSearch && matchesMainCategory && matchesCategory && matchesStock;
     });
@@ -777,31 +782,49 @@ export default function App() {
     return result;
   }, [products, searchQuery, selectedCategory, selectedMainCategory, sortOrder, showOnlyInStock]);
 
+  const mainCategoryOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const fc of featuredCategories) {
+      const name = (fc?.name || '').trim();
+      if (name && name !== 'All' && name !== 'Featured' && !seen.has(name)) {
+        seen.add(name);
+        list.push(name);
+      }
+    }
+    for (const p of products) {
+      const name = (p.mainCategory || '').trim();
+      if (name && name !== 'All' && name !== 'Featured' && !seen.has(name)) {
+        seen.add(name);
+        list.push(name);
+      }
+    }
+    return list;
+  }, [featuredCategories, products]);
+
   const categories = useMemo(() => {
-    const base = ["All"];
-    
-    // Normalize and unique managed category names
+    const mainSet = new Set(mainCategoryOptions);
+    const activeFeatured = selectedMainCategory
+      ? featuredCategories.find(fc => fc.name === selectedMainCategory)
+      : null;
+
     const managedNames = managedCategories
+      .filter(c => !activeFeatured || !c.parentId || c.parentId === activeFeatured.id)
       .map(c => (typeof c === 'string' ? c : c.name)?.trim())
-      .filter(Boolean);
-    const managedSet = new Set(managedNames);
-    const managed = Array.from(managedSet);
-    
-    // Normalize and unique product categories that aren't in managed
-    const productCats = products
-      .map(p => p.category?.trim())
-      .filter(c => c && !managedSet.has(c));
-    const uniqueProductCats = Array.from(new Set(productCats));
-    
-    // Final combine
-    // Ensure "All" isn't duplicated
-    const finalManagedAndProduct = [...managed, ...uniqueProductCats].filter(c => c !== "All");
-    
-    // Sort them alphabetically for a better UX
-    finalManagedAndProduct.sort((a, b) => (a as string).localeCompare(b as string));
-    
-    return [...base, ...finalManagedAndProduct];
-  }, [managedCategories, products]);
+      .filter((name): name is string => Boolean(name && name !== 'All' && !mainSet.has(name)));
+
+    const subSet = new Set<string>(managedNames);
+
+    for (const p of products) {
+      if (selectedMainCategory && p.mainCategory !== selectedMainCategory) continue;
+      const sub = (p.category || '').trim();
+      if (sub && sub !== 'All' && !mainSet.has(sub)) {
+        subSet.add(sub);
+      }
+    }
+
+    return Array.from(subSet).sort((a, b) => a.localeCompare(b));
+  }, [managedCategories, featuredCategories, products, selectedMainCategory, mainCategoryOptions]);
 
   const filteredAdminProducts = useMemo(() => {
     const q = adminInventorySearch.trim().toLowerCase();
@@ -1359,7 +1382,9 @@ export default function App() {
           await supabase
             .from('products')
             .update({
-              stock: newStock
+              stock: newStock,
+              inStock: newStock > 0,
+              updated_at: new Date().toISOString()
             })
             .eq('id', item.id);
         }
@@ -1812,20 +1837,38 @@ export default function App() {
               id="categories" 
               className="bg-white border-b border-gray-100 overflow-hidden"
             >
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-3.5">
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-                    {categories.map((cat: string) => (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMainCategory(null);
+                        setSelectedCategory("All");
+                      }}
+                      className={`flex-shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
+                        !selectedMainCategory
+                          ? "bg-brand text-white shadow-sm"
+                          : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
+                      }`}
+                    >
+                      All
+                    </button>
+                    {mainCategoryOptions.map((catName: string) => (
                       <button
-                        key={`filter-${cat}`}
-                        onClick={() => setSelectedCategory(cat)}
+                        type="button"
+                        key={`main-filter-${catName}`}
+                        onClick={() => {
+                          setSelectedMainCategory(catName);
+                          setSelectedCategory("All");
+                        }}
                         className={`flex-shrink-0 px-4 py-2 rounded-xl text-xs font-bold transition-colors ${
-                          selectedCategory === cat
+                          selectedMainCategory === catName
                             ? "bg-brand text-white shadow-sm"
                             : "bg-gray-100 text-gray-600 hover:bg-gray-200/80"
                         }`}
                       >
-                        {cat}
+                        {catName}
                       </button>
                     ))}
                   </div>
@@ -1837,6 +1880,37 @@ export default function App() {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
+
+                {categories.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 shrink-0 mr-1">Sub:</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCategory("All")}
+                      className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                        selectedCategory === "All"
+                          ? "bg-gray-900 text-white"
+                          : "bg-gray-50 text-gray-600 hover:bg-gray-100 border border-gray-200/70"
+                      }`}
+                    >
+                      All
+                    </button>
+                    {categories.map((cat: string) => (
+                      <button
+                        type="button"
+                        key={`sub-filter-${cat}`}
+                        onClick={() => setSelectedCategory(cat)}
+                        className={`flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                          selectedCategory === cat
+                            ? "bg-gray-900 text-white"
+                            : "bg-gray-50 text-gray-600 hover:bg-gray-100 border border-gray-200/70"
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-gray-100">
                   <button 
@@ -2028,7 +2102,7 @@ export default function App() {
                     )}
                   </div>
                   <div className="px-1 flex-1 flex flex-col">
-                    <p className="text-[10px] font-bold text-brand/70 uppercase tracking-wider mb-1 truncate">{product.category}</p>
+                    <p className="text-[10px] font-bold text-brand/70 uppercase tracking-wider mb-1 truncate">{product.category || product.mainCategory || "Collectible"}</p>
                     <h3 className="text-sm sm:text-[15px] font-bold tracking-tight text-gray-900 group-hover:text-[#2A599D] transition-colors line-clamp-2 min-h-[2.4rem] leading-snug">
                       {product.name}
                     </h3>
