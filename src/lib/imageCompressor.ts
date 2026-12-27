@@ -19,7 +19,8 @@ export const compressImage = (file: File, maxWidth: number = 800): Promise<strin
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.7));
+        const webp = canvas.toDataURL("image/webp", 0.78);
+        resolve(webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.72));
       };
       img.onerror = (error) => resolve(event.target?.result as string); // fallback to original on error
     };
