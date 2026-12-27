@@ -275,7 +275,7 @@ export default function App() {
     }
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (): Promise<{ ok: boolean; error?: string }> => {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -284,7 +284,9 @@ export default function App() {
     });
     if (error) {
       addToast(error.message, "error");
+      return { ok: false, error: error.message };
     }
+    return { ok: true };
   };
 
   const handleSignOut = async () => {
@@ -3950,11 +3952,10 @@ export default function App() {
                   <button 
                     type="button"
                     onClick={async () => {
-                      try {
-                        await signInWithGoogle();
-                        setIsAuthModalOpen(false);
-                      } catch (err) {
-                        setAuthError("Google sign in failed.");
+                      setAuthError(null);
+                      const result = await signInWithGoogle();
+                      if (!result.ok) {
+                        setAuthError(result.error || "Google sign in failed.");
                       }
                     }}
                     className="w-full flex items-center justify-center gap-4 bg-white border-2 border-gray-100 px-6 py-4 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-lg shadow-gray-100 hover:bg-gray-50 active:scale-95 transition-all"
