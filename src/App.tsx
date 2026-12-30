@@ -35,6 +35,7 @@ import {
   Truck,
   MapPin,
   Phone,
+  Copy,
   Image as ImageIcon
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -225,6 +226,40 @@ export default function App() {
   const [appliedPromo, setAppliedPromo] = useState<{ code: string; discount: number } | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'bkash' | 'cod' | 'card'>('bkash');
   const [paymentAmountType, setPaymentAmountType] = useState<'full' | 'delivery'>('full');
+  const [copiedBkash, setCopiedBkash] = useState(false);
+  const copyTimeoutRef = useRef<number | null>(null);
+  const BKASH_NUMBER = "01718283790";
+
+  const handleCopyBkashNumber = async () => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(BKASH_NUMBER);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = BKASH_NUMBER;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.left = "-9999px";
+        document.body.appendChild(textarea);
+        textarea.select();
+        textarea.setSelectionRange(0, BKASH_NUMBER.length);
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setCopiedBkash(true);
+      addToast(`bKash number ${BKASH_NUMBER} copied!`, "success");
+      if (copyTimeoutRef.current) window.clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = window.setTimeout(() => setCopiedBkash(false), 2500);
+    } catch {
+      addToast("Could not copy automatically. Please long-press the number.", "error");
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) window.clearTimeout(copyTimeoutRef.current);
+    };
+  }, []);
   const [checkoutDetails, setCheckoutDetails] = useState({
     fullName: "",
     phone: "",
@@ -2698,9 +2733,9 @@ export default function App() {
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="relative bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[2.5rem] shadow-2xl no-scrollbar"
+              className="relative bg-white w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-[2.5rem] shadow-2xl no-scrollbar"
             >
-              <div className="p-8 sm:p-12">
+              <div className="p-6 sm:p-10">
                 {isOrderPlaced ? (
                   <div className="py-20 text-center flex flex-col items-center">
                     <motion.div 
@@ -2731,7 +2766,7 @@ export default function App() {
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-10">
                      {/* Left: Customer Info */}
                      <div className="space-y-8">
                         <div>
@@ -2838,12 +2873,43 @@ export default function App() {
                                   animate={{ height: 'auto', opacity: 1 }}
                                   className="space-y-4 pt-2 border-t border-gray-100"
                                 >
-                                  <div className="bg-brand/5 p-5 rounded-2xl space-y-5 border border-brand/10">
+                                  <div className="bg-brand/5 p-4 rounded-2xl space-y-4 border border-brand/10">
                                      <div className="space-y-3">
                                         <p className="text-[11px] font-black text-gray-900 uppercase tracking-widest border-b border-brand/10 pb-2">Payment Instructions</p>
-                                        <div className="bg-white p-4 rounded-xl shadow-sm border border-brand/10">
-                                          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1">bKash Personal Number</p>
-                                          <p className="text-xl font-black text-brand tracking-tighter">01718283790</p>
+                                        <div className="bg-white p-3.5 rounded-xl shadow-sm border border-brand/10">
+                                          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-1.5">bKash Personal Number</p>
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={handleCopyBkashNumber}
+                                              title="Click to copy bKash number"
+                                              className="text-lg font-black text-brand tracking-tight tabular-nums select-all text-left hover:opacity-80 transition-opacity cursor-pointer"
+                                            >
+                                              {BKASH_NUMBER}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={handleCopyBkashNumber}
+                                              aria-label="Copy bKash personal number"
+                                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all active:scale-95 shrink-0 whitespace-nowrap cursor-pointer border ${
+                                                copiedBkash
+                                                  ? "bg-green-600 text-white border-green-600 shadow-sm"
+                                                  : "bg-brand/10 text-brand border-brand/20 hover:bg-brand hover:text-white"
+                                              }`}
+                                            >
+                                              {copiedBkash ? (
+                                                <>
+                                                  <Check className="w-3 h-3" />
+                                                  <span>Copied</span>
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <Copy className="w-3 h-3" />
+                                                  <span>Copy</span>
+                                                </>
+                                              )}
+                                            </button>
+                                          </div>
                                           <p className="text-[11px] font-medium text-gray-600 mt-3 leading-relaxed">
                                             টাকা পাঠানোর পরে আপনার নম্বর এবং Transaction ID-টি নিচের বক্সে প্রদান করুন।
                                           </p>
@@ -2897,7 +2963,7 @@ export default function App() {
                      </div>
 
                      {/* Right: Order Summary */}
-                     <div className="bg-gray-50 rounded-[2rem] p-8 space-y-8 h-fit">
+                     <div className="bg-gray-50 rounded-[2rem] p-6 sm:p-8 space-y-8 h-fit lg:sticky lg:top-0">
                         <div>
                            <h3 className="text-xl font-black italic uppercase tracking-tighter mb-4">Summary</h3>
                            <div className="space-y-4 max-h-48 overflow-y-auto no-scrollbar pr-2">
